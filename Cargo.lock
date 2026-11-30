@@ -689,6 +689,7 @@ dependencies = [
  "fs2",
  "image",
  "ksni",
+ "libc",
  "portable-pty",
  "qtbridge",
  "serde",
