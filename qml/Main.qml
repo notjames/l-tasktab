@@ -273,17 +273,15 @@ ApplicationWindow
     const ctrl = !!(event.modifiers & Qt.ControlModifier)
     const alt  = !!(event.modifiers & Qt.AltModifier)
 
-    // default
-    switch (event.key)
+    // Ctrl+A .. Ctrl+Z (critical for TUIs: Ctrl+C, Ctrl+Z, Ctrl+L, …)
+    if (ctrl && event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
+      data = String.fromCharCode(event.key - Qt.Key_A + 1)
+    else if (ctrl && event.key === Qt.Key_Space)
+      data = "\u0000"
+    else if (ctrl && (event.key === Qt.Key_BracketLeft || event.key === Qt.Key_Escape))
+      data = "\u001b"
+    else switch (event.key)
     {
-      case Qt.Key_Space:
-        if (ctrl)
-          data = "\u0000"
-        break
-      case Qt.Key_BracketLeft:
-        if (ctrl)
-          data = "\u001b"
-        break
       case Qt.Key_Return:
       case Qt.Key_Enter:     data = "\r"; break
       case Qt.Key_Backspace: data = "\u007f"; break
@@ -314,10 +312,6 @@ ApplicationWindow
       default:
         event.text && (data = event.text)
     }
-
-    // Ctrl+A .. Ctrl+Z (critical for TUIs: Ctrl+C, Ctrl+Z, Ctrl+L, …)
-    if (ctrl && event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
-      data = String.fromCharCode(event.key - Qt.Key_A + 1)
 
     if (alt && data && data.length === 1 && data.charCodeAt(0) >= 32)
       data = "\u001b" + data
