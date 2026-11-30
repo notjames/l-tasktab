@@ -386,7 +386,12 @@ ApplicationWindow
     id:       resizeDebounce
     interval: 80
     repeat:   false
-    onTriggered: estimateTermSize()
+    onTriggered:
+    {
+      estimateTermSize()
+      if (mainTabs.currentIndex === 0)
+        Qt.callLater(() => termInput.forceActiveFocus())
+    }
   }
 
   function openQuickManage(x, y)
