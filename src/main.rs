@@ -1,6 +1,8 @@
 //! L-TaskTabs — tray app with XDG config and builtin PTY terminal tabs.
 
 mod config;
+mod broker_client;
+mod broker_protocol;
 mod pty;
 
 use std::fs::{self, OpenOptions};
@@ -1251,6 +1253,10 @@ impl AppController
 
 fn main() -> ExitCode
 {
+  if let Some(code) = broker_client::run_if_requested()
+  {
+    return code;
+  }
   ensure_xdg_dirs();
 
   if let Err(err) = check_display_environment()

@@ -15,6 +15,7 @@ use qtbridge::QThreadHandle;
 use uuid::Uuid;
 use vt100::{MouseProtocolEncoding, MouseProtocolMode};
 
+use crate::broker_client::{broker_available, broker_nonce, broker_socket};
 use crate::config::{ElevationMode, SessionConfig};
 use crate::AppController;
 
@@ -83,6 +84,36 @@ fn resolve_elevated_command(command: &str) -> String
 fn build_command(cfg: &SessionConfig, elevation_mode: &ElevationMode) -> CommandBuilder
 {
   let shell   = user_shell();
+  if cfg.elevated
+    && *elevation_mode == ElevationMode::AskOnceMemory
+    && broker_available()
+  {
+    if let (Some(socket), Some(nonce), Ok(executable)) = (
+      broker_socket(),
+      broker_nonce(),
+      std::env::current_exe(),
+    )
+    {
+      let cwd = expand_cwd(&cfg.working_directory);
+      let command = match cfg.command.trim().is_empty()
+      {
+        true => ":".to_string(),
+        false => resolve_elevated_command(&cfg.command),
+      };
+      let cwd_string = cwd.display().to_string();
+      let mut relay = CommandBuilder::new(executable);
+      relay.args([
+        "--broker-relay",
+        &socket,
+        &nonce,
+        &shell,
+        &cwd_string,
+        &command,
+      ]);
+      relay.cwd(cwd);
+      return relay;
+    }
+  }
   let mut cmd = match cfg.elevated
   {
     false => CommandBuilder::new(&shell),

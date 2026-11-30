@@ -27,6 +27,16 @@ cargo run -p l_tasktabs
 # binary: target/debug/l-tasktabs
 ```
 
+For development shared-elevation testing, build and launch the broker wrapper:
+
+```bash
+make run-dev-broker
+```
+
+Select **Ask when needed** for elevated sessions. The wrapper authenticates
+once, starts the broker, and passes its private connection details to
+L-TaskTabs. Other elevation modes continue to use their normal sudo behavior.
+
 **Tray:** left-click shows the main window; right-click opens the menu (Show / Quit). Closing the window hides to tray.
 
 **Single-instance:** lock file under `$XDG_RUNTIME_DIR/l-tasktabs/instance.lock`.

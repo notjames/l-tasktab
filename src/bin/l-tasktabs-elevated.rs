@@ -71,6 +71,7 @@ struct BrokerSession
 }
 
 type OutputWriter = Arc<Mutex<UnixStream>>;
+type Sessions = Arc<Mutex<HashMap<String, BrokerSession>>>;
 
 fn current_uid() -> u32
 {
@@ -240,41 +241,26 @@ fn spawn_session(
   }))
 }
 
-fn run(socket_path: PathBuf, expected_uid: u32, expected_nonce: String) -> Result<()>
+fn handle_client(
+  mut stream: UnixStream,
+  expected_uid: u32,
+  expected_nonce: &str,
+  sessions: Sessions,
+) -> Result<()>
 {
-  if current_uid() != 0
-  {
-    bail!("{APP_NAME} elevated broker must be started by sudo");
-  }
-  validate_socket_parent(&socket_path, expected_uid)?;
-  if socket_path.exists()
-  {
-    let metadata = fs::symlink_metadata(&socket_path)?;
-    if !metadata.file_type().is_socket()
-      || (metadata.uid() != expected_uid && metadata.uid() != 0)
-    {
-      bail!("refusing to replace an unexpected broker socket");
-    }
-    fs::remove_file(&socket_path).context("remove stale broker socket")?;
-  }
-  let listener = UnixListener::bind(&socket_path).context("bind broker socket")?;
-  chown_socket(&socket_path, expected_uid)?;
-  fs::set_permissions(&socket_path, fs::Permissions::from_mode(0o600))
-    .context("secure broker socket")?;
-  let (mut stream, _) = listener.accept().context("accept broker client")?;
   if peer_uid(&stream)? != expected_uid
   {
     bail!("broker client UID does not match");
   }
-  let nonce: Request = read_frame(&mut stream)?.context("missing broker hello")?;
-  match nonce
+  let hello: Request = read_frame(&mut stream)?.context("missing broker hello")?;
+  match hello
   {
     Request::Hello { nonce } if nonce == expected_nonce => {}
     _ => bail!("invalid broker hello"),
   }
   let writer = Arc::new(Mutex::new(stream.try_clone()?));
   write_frame(&mut stream, &Response::Ready)?;
-  let mut sessions: HashMap<String, BrokerSession> = HashMap::new();
+  let mut owned_sessions = Vec::new();
   loop
   {
     let Some(request) = read_frame(&mut stream)? else { break };
@@ -297,7 +283,10 @@ fn run(socket_path: PathBuf, expected_uid: u32, expected_nonce: String) -> Resul
             request_id,
             session_id: session_id.clone(),
           };
-          sessions.insert(session_id, session);
+          let stored_id = session_id.clone();
+          sessions.lock().map_err(|_| anyhow::anyhow!("broker sessions poisoned"))?
+            .insert(stored_id, session);
+          owned_sessions.push(session_id);
           send(&writer, &response)
         }
         Err(err) => send(&writer, &Response::Error {
@@ -311,7 +300,8 @@ fn run(socket_path: PathBuf, expected_uid: u32, expected_nonce: String) -> Resul
             message: "input frame is too large".into(),
           })
         }
-        else if let Some(session) = sessions.get_mut(&session_id)
+        else if let Some(mut sessions) = sessions.lock().ok()
+          && let Some(session) = sessions.get_mut(&session_id)
         {
           session.writer.write_all(&data).and_then(|_| session.writer.flush())
             .map_err(Into::into)
@@ -324,33 +314,46 @@ fn run(socket_path: PathBuf, expected_uid: u32, expected_nonce: String) -> Resul
         }
       }
       Request::Resize { session_id, rows, cols } => {
-        match sessions.get_mut(&session_id)
+        match sessions.lock()
         {
-          Some(session) => session.master.resize(PtySize {
-            rows: rows.clamp(2, 500),
-            cols: cols.clamp(2, 500),
-            pixel_width: 0,
-            pixel_height: 0,
-          }).map_err(|err| anyhow::anyhow!("resize failed: {err}")),
-          None => Err(anyhow::anyhow!("unknown session")),
+          Ok(mut sessions) => match sessions.get_mut(&session_id)
+          {
+            Some(session) => session.master.resize(PtySize {
+              rows: rows.clamp(2, 500),
+              cols: cols.clamp(2, 500),
+              pixel_width: 0,
+              pixel_height: 0,
+            }).map_err(|err| anyhow::anyhow!("resize failed: {err}")),
+            None => Err(anyhow::anyhow!("unknown session")),
+          },
+          Err(_) => Err(anyhow::anyhow!("broker sessions poisoned")),
         }
       }
       Request::Close { session_id } => {
-        match sessions.remove(&session_id)
+        match sessions.lock()
         {
-          Some(mut session) => {
-            let _ = session.child.kill();
-            send(&writer, &Response::Ok)
-          }
-          None => send(&writer, &Response::Error {
-            message: "unknown session".into(),
-          }),
+          Ok(mut sessions) => match sessions.remove(&session_id)
+          {
+            Some(mut session) => {
+              owned_sessions.retain(|id| id != &session_id);
+              let _ = session.child.kill();
+              send(&writer, &Response::Ok)
+            }
+            None => send(&writer, &Response::Error {
+              message: "unknown session".into(),
+            }),
+          },
+          Err(_) => Err(anyhow::anyhow!("broker sessions poisoned")),
         }
       }
       Request::Shutdown => {
-        for (_, mut session) in sessions.drain()
+        let mut sessions = sessions.lock().map_err(|_| anyhow::anyhow!("broker sessions poisoned"))?;
+        for session_id in owned_sessions.drain(..)
         {
-          let _ = session.child.kill();
+          if let Some(mut session) = sessions.remove(&session_id)
+          {
+            let _ = session.child.kill();
+          }
         }
         send(&writer, &Response::Ok)?;
         break;
@@ -363,13 +366,56 @@ fn run(socket_path: PathBuf, expected_uid: u32, expected_nonce: String) -> Resul
       })?;
     }
   }
-  for (_, mut session) in sessions
+  if let Ok(mut sessions) = sessions.lock()
   {
-    let _ = session.child.kill();
+    for session_id in owned_sessions
+    {
+      if let Some(mut session) = sessions.remove(&session_id)
+      {
+        let _ = session.child.kill();
+      }
+    }
   }
-  drop(listener);
-  let _ = fs::remove_file(socket_path);
   Ok(())
+}
+
+fn run(socket_path: PathBuf, expected_uid: u32, expected_nonce: String) -> Result<()>
+{
+  if current_uid() != 0
+  {
+    bail!("{APP_NAME} elevated broker must be started by sudo");
+  }
+  validate_socket_parent(&socket_path, expected_uid)?;
+  if socket_path.exists()
+  {
+    let metadata = fs::symlink_metadata(&socket_path)?;
+    if !metadata.file_type().is_socket()
+      || (metadata.uid() != expected_uid && metadata.uid() != 0)
+    {
+      bail!("refusing to replace an unexpected broker socket");
+    }
+    fs::remove_file(&socket_path).context("remove stale broker socket")?;
+  }
+  let listener = UnixListener::bind(&socket_path).context("bind broker socket")?;
+  chown_socket(&socket_path, expected_uid)?;
+  fs::set_permissions(&socket_path, fs::Permissions::from_mode(0o600))
+    .context("secure broker socket")?;
+  let sessions = Sessions::new(Mutex::new(HashMap::new()));
+  loop
+  {
+    let (stream, _) = listener.accept().context("accept broker client")?;
+    let sessions = Arc::clone(&sessions);
+    let nonce = expected_nonce.clone();
+    thread::Builder::new()
+      .name("ltt-broker-client".into())
+      .spawn(move || {
+        if let Err(err) = handle_client(stream, expected_uid, &nonce, sessions)
+        {
+          eprintln!("{APP_NAME}: broker client: {err:#}");
+        }
+      })
+      .context("start broker client")?;
+  }
 }
 
 fn parse_args() -> Result<(PathBuf, u32, String)>

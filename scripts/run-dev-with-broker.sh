@@ -54,7 +54,9 @@ if [[ ! -S "$socket_path" ]]; then
   exit 1
 fi
 
-printf '%s\n' "Broker is running. Starting L-TaskTabs (development scaffold mode)."
+export LTT_BROKER_SOCKET="$socket_path"
+export LTT_BROKER_NONCE="$nonce"
+printf '%s\n' "Broker is running. Starting L-TaskTabs (shared elevation mode)."
 "$project_dir/target/debug/l-tasktabs" &
 app_pid=$!
 wait "$app_pid"
