@@ -502,10 +502,10 @@ ApplicationWindow
     onHeightChanged: updateQuickManageBounds()
     onVisibleChanged:
     {
-      AppController.setQuickManageBounds(-1, -1, 0, 0)
-
       if (visible)
         Qt.callLater(() => updateQuickManageBounds())
+      else
+        AppController.setQuickManageBounds(-1, -1, 0, 0)
     }
 
     ColumnLayout
