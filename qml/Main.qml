@@ -276,41 +276,48 @@ ApplicationWindow
     // Ctrl+A .. Ctrl+Z (critical for TUIs: Ctrl+C, Ctrl+Z, Ctrl+L, …)
     if (ctrl && event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
       data = String.fromCharCode(event.key - Qt.Key_A + 1)
-    else if (ctrl && event.key === Qt.Key_Space)
-      data = "\u0000"
-    else if (ctrl && (event.key === Qt.Key_BracketLeft || event.key === Qt.Key_Escape))
-      data = "\u001b"
-    else switch (event.key)
+    else
     {
-      case Qt.Key_Return:
-      case Qt.Key_Enter:     data = "\r"; break
-      case Qt.Key_Backspace: data = "\u007f"; break
-      case Qt.Key_Tab:       data = "\t"; break
-      case Qt.Key_Escape:    data = "\u001b"; break
-      case Qt.Key_Up:        data = "\u001b[A"; break
-      case Qt.Key_Down:      data = "\u001b[B"; break
-      case Qt.Key_Right:     data = "\u001b[C"; break
-      case Qt.Key_Left:      data = "\u001b[D"; break
-      case Qt.Key_Home:      data = "\u001b[H"; break
-      case Qt.Key_End:       data = "\u001b[F"; break
-      case Qt.Key_PageUp:    data = "\u001b[5~"; break
-      case Qt.Key_PageDown:  data = "\u001b[6~"; break
-      case Qt.Key_Delete:    data = "\u001b[3~"; break
-      case Qt.Key_Insert:    data = "\u001b[2~"; break
-      case Qt.Key_F1:        data = "\u001bOP"; break
-      case Qt.Key_F2:        data = "\u001bOQ"; break
-      case Qt.Key_F3:        data = "\u001bOR"; break
-      case Qt.Key_F4:        data = "\u001bOS"; break
-      case Qt.Key_F5:        data = "\u001b[15~"; break
-      case Qt.Key_F6:        data = "\u001b[17~"; break
-      case Qt.Key_F7:        data = "\u001b[18~"; break
-      case Qt.Key_F8:        data = "\u001b[19~"; break
-      case Qt.Key_F9:        data = "\u001b[20~"; break
-      case Qt.Key_F10:       data = "\u001b[21~"; break
-      case Qt.Key_F11:       data = "\u001b[23~"; break
-      case Qt.Key_F12:       data = "\u001b[24~"; break
-      default:
-        event.text && (data = event.text)
+      switch (event.key)
+      {
+        case Qt.Key_Space:
+          if (ctrl)
+            data = "\u0000"
+          break
+        case Qt.Key_BracketLeft:
+          if (ctrl)
+            data = "\u001b"
+          break
+        case Qt.Key_Return:
+        case Qt.Key_Enter:     data = "\r"; break
+        case Qt.Key_Backspace: data = "\u007f"; break
+        case Qt.Key_Tab:       data = "\t"; break
+        case Qt.Key_Escape:    data = "\u001b"; break
+        case Qt.Key_Up:        data = "\u001b[A"; break
+        case Qt.Key_Down:      data = "\u001b[B"; break
+        case Qt.Key_Right:     data = "\u001b[C"; break
+        case Qt.Key_Left:      data = "\u001b[D"; break
+        case Qt.Key_Home:      data = "\u001b[H"; break
+        case Qt.Key_End:       data = "\u001b[F"; break
+        case Qt.Key_PageUp:    data = "\u001b[5~"; break
+        case Qt.Key_PageDown:  data = "\u001b[6~"; break
+        case Qt.Key_Delete:    data = "\u001b[3~"; break
+        case Qt.Key_Insert:    data = "\u001b[2~"; break
+        case Qt.Key_F1:        data = "\u001bOP"; break
+        case Qt.Key_F2:        data = "\u001bOQ"; break
+        case Qt.Key_F3:        data = "\u001bOR"; break
+        case Qt.Key_F4:        data = "\u001bOS"; break
+        case Qt.Key_F5:        data = "\u001b[15~"; break
+        case Qt.Key_F6:        data = "\u001b[17~"; break
+        case Qt.Key_F7:        data = "\u001b[18~"; break
+        case Qt.Key_F8:        data = "\u001b[19~"; break
+        case Qt.Key_F9:        data = "\u001b[20~"; break
+        case Qt.Key_F10:       data = "\u001b[21~"; break
+        case Qt.Key_F11:       data = "\u001b[23~"; break
+        case Qt.Key_F12:       data = "\u001b[24~"; break
+        default:
+          event.text && (data = event.text)
+      }
     }
 
     if (alt && data && data.length === 1 && data.charCodeAt(0) >= 32)
