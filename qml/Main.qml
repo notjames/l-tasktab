@@ -395,16 +395,16 @@ ApplicationWindow
     refreshTerminal()
     quickManage.width  = 720
     quickManage.height = 420
-
-    quickManage.x = root.x + (root.width  - quickManage.width)  / 2
-    quickManage.y = root.y + (root.height - quickManage.height) / 2
-
     if (x >= 0 && y >= 0)
     {
       quickManage.x = Math.max(0, x - quickManage.width / 2)
       quickManage.y = Math.max(0, y - quickManage.height - 12)
     }
-
+    else
+    {
+      quickManage.x = root.x + (root.width  - quickManage.width)  / 2
+      quickManage.y = root.y + (root.height - quickManage.height) / 2
+    }
     quickManage.show()
     quickManage.raise()
     quickManage.requestActivate()
@@ -502,10 +502,10 @@ ApplicationWindow
     onHeightChanged: updateQuickManageBounds()
     onVisibleChanged:
     {
+      AppController.setQuickManageBounds(-1, -1, 0, 0)
+
       if (visible)
         Qt.callLater(() => updateQuickManageBounds())
-      else
-        AppController.setQuickManageBounds(-1, -1, 0, 0)
     }
 
     ColumnLayout
