@@ -1,4 +1,4 @@
-.PHONY: all build check test run clean
+.PHONY: all build check test run run-dev-broker clean
 
 CARGO ?= cargo
 
@@ -15,6 +15,9 @@ test:
 
 run:
 	$(CARGO) run --bin l-tasktabs
+
+run-dev-broker:
+	./scripts/run-dev-with-broker.sh
 
 clean:
 	$(CARGO) clean
